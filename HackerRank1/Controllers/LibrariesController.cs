@@ -1,58 +1,56 @@
-﻿using System.Linq;
-using System.Threading.Tasks;
+﻿using LibraryService.WebAPI.Features.Libraries.CreateLibrary;
+using LibraryService.WebAPI.Features.Libraries.DeleteLibrary;
+using LibraryService.WebAPI.Features.Libraries.GetLibraries;
+using LibraryService.WebAPI.Features.Libraries.GetLibrary;
+using LibraryService.WebAPI.Features.Libraries.UpdateLibrary;
+using MediatR;
 using Microsoft.AspNetCore.Mvc;
-using LibraryService.WebAPI.Data;
-using LibraryService.WebAPI.Services;
-using System;
-using Microsoft.AspNetCore.Authorization;
 
-namespace LibraryService.WebAPI.Controllers
+namespace LibraryService.WebAPI.Controllers;
+
+[ApiController]
+[Route("api/libraries")]
+public class LibrariesController : ControllerBase
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    public class LibrariesController : ControllerBase
+    private readonly IMediator _mediator;
+
+    public LibrariesController(IMediator mediator)
     {
-        private readonly ILibrariesService _librariesService;
+        _mediator = mediator;
+    }
 
-        public LibrariesController(ILibrariesService librariesService)
-        {
-            _librariesService = librariesService;
-        }
+    [HttpGet]
+    public async Task<IActionResult> GetAll()
+    {
+        var libraries = await _mediator.Send(new GetLibrariesQuery());
+        return Ok(libraries);
+    }
 
-        [HttpGet]        
-        public async Task<IActionResult> GetAll()
-        {
-            var libraries = await _librariesService.Get(null);
-            return Ok(libraries);
-        }
+    [HttpGet("{libraryId:int}")]
+    public async Task<IActionResult> Get(int libraryId)
+    {
+        var library = await _mediator.Send(new GetLibraryQuery(libraryId));
+        return Ok(library);
+    }
 
-        [HttpGet("{libraryId}")]
-        public async Task<IActionResult> Get(int libraryId)
-        {
-            var library = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
-            if (library == null)
-                return NotFound();
-            return Ok(library);
-        }
+    [HttpPost]
+    public async Task<IActionResult> Add(CreateLibraryCommand command)
+    {
+        var library = await _mediator.Send(command);
+        return CreatedAtAction(nameof(Get), new { libraryId = library.Id }, library);
+    }
 
-        [HttpPost]        
-        public async Task<IActionResult> Add(Library l)
-        {
-            await _librariesService.Add(l);
-            return Ok(l);
-        }
+    [HttpPut("{libraryId:int}")]
+    public async Task<IActionResult> Update(int libraryId, UpdateLibraryCommand command)
+    {
+        await _mediator.Send(command with { Id = libraryId });
+        return NoContent();
+    }
 
-        [HttpPut("{libraryId}")]
-        public async Task<IActionResult> Update(int libraryId, Library library)
-        {
-            var existingLibrary = (await _librariesService.Get(new[] { libraryId })).FirstOrDefault();
-            if (existingLibrary == null)
-                return NotFound();
-
-            await _librariesService.Update(library);
-            return NoContent();
-        }
-
-        // Implement the DELETE method below
+    [HttpDelete("{libraryId:int}")]
+    public async Task<IActionResult> Delete(int libraryId)
+    {
+        await _mediator.Send(new DeleteLibraryCommand(libraryId));
+        return NoContent();
     }
 }

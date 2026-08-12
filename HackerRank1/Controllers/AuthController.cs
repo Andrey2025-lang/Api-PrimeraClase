@@ -1,39 +1,26 @@
-﻿using HackerRank1.DTO;
-using HackerRank1.Entities;
-using HackerRank1.Helpers;
-using HackerRank1.Services;
+﻿using LibraryService.WebAPI.Features.Auth.Login;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace HackerRank1.Controllers;
-
-public record TokenResponse(string token);
+namespace LibraryService.WebAPI.Controllers;
 
 [ApiController]
-public class AuthController : Controller
+[Route("login")]
+public class AuthController : ControllerBase
 {
-    private readonly IAuthenticationService authenticationService;
-    
-    private readonly JwtSettings jwtSettings;
+    private readonly IMediator _mediator;
 
-    public AuthController(IAuthenticationService _authenticationService, JwtSettings _jwtSettings)
+    public AuthController(IMediator mediator)
     {
-        authenticationService = _authenticationService;
-        jwtSettings = _jwtSettings;
+        _mediator = mediator;
     }
 
-    [HttpPost("/login")]
+    [HttpPost]
     [AllowAnonymous]
-    public async Task<IActionResult> Login(User user) 
+    public async Task<IActionResult> Login(LoginQuery query)
     {
-        var validuser = await authenticationService.AuthenticateAsync(user.Email, user.Password);
-        if (validuser is null)
-            return Unauthorized();
-
-
-        var token = TokenGenerator.GenerateToken(validuser, jwtSettings);
-
-        return Ok(new TokenResponse(token));
+        var response = await _mediator.Send(query);
+        return Ok(response);
     }
-
 }

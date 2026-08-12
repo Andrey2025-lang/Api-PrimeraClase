@@ -1,10 +1,11 @@
-using HackerRank1.Entities;
-using HackerRank1.Services;
-using LibraryService.WebAPI.Data;
-using LibraryService.WebAPI.Services;
+using FluentValidation;
+using LibraryService.WebAPI.Infrastructure;
+using LibraryService.WebAPI.Infrastructure.Middleware;
+using LibraryService.WebAPI.Infrastructure.Pipeline;
+using LibraryService.WebAPI.Infrastructure.Security;
+using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -36,15 +37,20 @@ namespace LibraryService.WebAPI
                                 ?? throw new InvalidOperationException("Invalid JWT Settings");
 
             // 2. Registro de DI
-
             services.AddSingleton(jwtSettings);
-            services.AddScoped<IAuthenticationService, AuthenticationService>();
 
-            // 3. Configurar Authenticacion
+            // 3. MediatR (Vertical Slice: cada feature registra sus propios handlers)
+            services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblyContaining<Program>());
+
+            // 4. FluentValidation: validadores de cada feature + pipeline behavior
+            services.AddValidatorsFromAssemblyContaining<Program>();
+            services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+
+            // 5. Configurar Autenticacion
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-                .AddJwtBearer(option =>
+                .AddJwtBearer(options =>
                 {
-                    option.TokenValidationParameters = new TokenValidationParameters()
+                    options.TokenValidationParameters = new TokenValidationParameters()
                     {
                         ValidateIssuerSigningKey = true,
                         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
@@ -60,20 +66,16 @@ namespace LibraryService.WebAPI
                     };
                 });
 
-            // 4. Configurar Autorizacion
+            // 6. Configurar Autorizacion
             services.AddAuthorization();
 
-            // 5. Configurar CORS para el FE (Vite dev server)
+            // 7. Configurar CORS para el FE (Vite dev server)
             services.AddCors(o => o.AddPolicy("Frontend", p => p
                 .WithOrigins("http://localhost:5173")
                 .AllowAnyHeader()
                 .AllowAnyMethod()));
 
-
-            // Add support for Dependency Injection for internal services (BooksService and LibrariesService)
-            services.AddTransient<ILibrariesService,  LibrariesService>();
-            services.AddTransient<IBooksService,  BooksService>();
-
+            // 8. Persistencia
             services.AddDbContextPool<LibraryContext>(options =>
                 options.UseNpgsql(Configuration.GetConnectionString("DefaultConnection"), npgsqlOptions =>
                 {
@@ -86,7 +88,7 @@ namespace LibraryService.WebAPI
 
             services.AddControllers();
 
-            // Add Swagger generation
+            // 9. Swagger
             services.AddSwaggerGen(c =>
             {
                 c.SwaggerDoc("v1", new OpenApiInfo
@@ -105,7 +107,6 @@ namespace LibraryService.WebAPI
             {
                 app.UseDeveloperExceptionPage();
 
-
                 // Enable middleware to serve generated Swagger as a JSON endpoint.
                 app.UseSwagger();
 
@@ -116,13 +117,16 @@ namespace LibraryService.WebAPI
                 });
             }
 
-
-
             using (var scope = app.ApplicationServices.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<LibraryContext>();
-                db.Database.Migrate();
+                if (db.Database.IsNpgsql())
+                {
+                    db.Database.Migrate();
+                }
             }
+
+            app.UseMiddleware<ExceptionHandlingMiddleware>();
 
             app.UseRouting();
 

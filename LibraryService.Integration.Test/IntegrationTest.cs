@@ -1,17 +1,13 @@
-﻿
-using System.Collections.Generic;
-using System.Linq;
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Text;
-using System.Threading.Tasks;
 using FluentAssertions;
 using LibraryService.WebAPI;
-using LibraryService.WebAPI.Data;
-using LibraryService.WebAPI.DTO;
+using LibraryService.WebAPI.Domain.Entities;
+using LibraryService.WebAPI.Features.Books.AddBook;
+using LibraryService.WebAPI.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,7 +15,7 @@ using Newtonsoft.Json;
 using Xunit;
 
 namespace LibraryService.Tests
-{    
+{
     public class IntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     {
         private readonly WebApplicationFactory<Program> _factory;
@@ -35,8 +31,7 @@ namespace LibraryService.Tests
                         .EnableSensitiveDataLogging()
                         .Options);
             Client = _factory.WithWebHostBuilder(builder =>
-                builder.UseStartup<Startup>()
-                .ConfigureServices(services =>
+                builder.ConfigureServices(services =>
                 {
                     services.RemoveAll(typeof(LibraryContext));
                     services.AddSingleton(context);
@@ -71,12 +66,9 @@ namespace LibraryService.Tests
 
         private async Task SeedBook(string bookName, int libraryId)
         {
-            var bookForm = new BookForm
-            {
-                Name = bookName
-            };
+            var command = new AddBookCommand(0, bookName, null);
             var response1 = await Client.PostAsync($"/api/libraries/{libraryId}/books",
-                new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
+                new StringContent(JsonConvert.SerializeObject(command), Encoding.UTF8, "application/json"));
         }
 
         // TEST NAME - addBookToLibrary
@@ -86,23 +78,17 @@ namespace LibraryService.Tests
         {
             await SeedLibrary();
 
-            var bookForm = new BookForm
-            {
-                Name = "Test book 1",
-            };
+            var command = new AddBookCommand(0, "Test book 1", null);
 
             var response1 = await Client.PostAsync($"/api/libraries/1/books",
-                new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
+                new StringContent(JsonConvert.SerializeObject(command), Encoding.UTF8, "application/json"));
 
             response1.StatusCode.Should().BeEquivalentTo(StatusCodes.Status201Created);
 
-            bookForm = new BookForm
-            {
-                Name = "Test book 2",
-            };
+            command = new AddBookCommand(0, "Test book 2", null);
 
             var response2 = await Client.PostAsync($"/api/libraries/100/books",
-                new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
+                new StringContent(JsonConvert.SerializeObject(command), Encoding.UTF8, "application/json"));
 
             response2.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
         }
@@ -119,12 +105,12 @@ namespace LibraryService.Tests
 
             var response1 = await Client.GetAsync($"/api/libraries/2/books");
             response1.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
-            var books = JsonConvert.DeserializeObject<IEnumerable<Book>>(response1.Content.ReadAsStringAsync().Result).ToList();
+            var books = JsonConvert.DeserializeObject<IEnumerable<Book>>(await response1.Content.ReadAsStringAsync())!.ToList();
             books.Count.Should().Be(0);
 
             var response2 = await Client.GetAsync($"/api/libraries/1/books");
             response2.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
-            var books2 = JsonConvert.DeserializeObject<IEnumerable<Book>>(response2.Content.ReadAsStringAsync().Result).ToList();
+            var books2 = JsonConvert.DeserializeObject<IEnumerable<Book>>(await response2.Content.ReadAsStringAsync())!.ToList();
             books2.Count.Should().Be(2);
 
             var response3 = await Client.GetAsync($"/api/libraries/31232/books");
@@ -138,14 +124,11 @@ namespace LibraryService.Tests
         {
             await SeedLibrary();
 
-            var bookForm = new BookForm
-            {
-                Name = "test book 1",
-            };
+            var command = new AddBookCommand(0, "test book 1", null);
 
             // add book to library
             var response0 = await Client.PostAsync("/api/libraries/1/books",
-                new StringContent(JsonConvert.SerializeObject(bookForm), Encoding.UTF8, "application/json"));
+                new StringContent(JsonConvert.SerializeObject(command), Encoding.UTF8, "application/json"));
             response0.StatusCode.Should().BeEquivalentTo(StatusCodes.Status201Created);
 
             // delete library
